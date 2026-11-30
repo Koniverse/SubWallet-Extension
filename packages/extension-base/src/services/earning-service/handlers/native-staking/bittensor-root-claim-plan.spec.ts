@@ -84,6 +84,15 @@ describe('Bittensor root claim: which claim to send (EXT-9)', () => {
     expect(result.call).toBe('claimRootWithHotkey');
   });
 
+  it('claims a fund over v478\'s 129 units by hotkey, up to v497\'s 258', () => {
+    const result = plan([preview('big', TAO, 200)]);
+
+    expect(result.call).toBe('claimRootWithHotkey');
+    expect(result.hotkey).toBe('big');
+    expect(plan([preview('edge', TAO, 257)]).call).toBe('claimRootWithHotkey');
+    expect(plan([preview('over', TAO, 258)]).error).toBe('tooHeavy');
+  });
+
   it('skips a fund too large for one claim and reports when none can be claimed (testnet)', () => {
     const one = plan([preview('huge', 2 * TAO, 300), preview('fits', TAO, 100)]);
 

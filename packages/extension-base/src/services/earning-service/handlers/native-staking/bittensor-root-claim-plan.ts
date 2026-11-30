@@ -47,11 +47,14 @@ export function parseRootClaimThreshold (raw: unknown): BigN {
   return !value || value.lt(0) ? UNKNOWN_ROOT_CLAIM_THRESHOLD : value.integerValue(BigN.ROUND_FLOOR);
 }
 
-/** `MAX_ROOT_CLAIM_WORK`: root hotkeys plus their fund rows that one `claim_root` may walk (v478 `lib.rs:83`). */
+/** `MAX_ROOT_CLAIM_WORK`: root hotkeys plus their fund rows that one `claim_root` may walk (v497 `lib.rs:113`). */
 export const ROOT_CLAIM_WORK = 256;
-/** `MAX_ROOT_CLAIM_HOTKEY_WORK`: one validator plus its fund rows, for `claim_root_with_hotkey` (`lib.rs:89`). */
-export const ROOT_CLAIM_HOTKEY_WORK = 129;
-/** `MAX_BASKET_FLUSH_ROWS`: queued credits a claim may flush before it runs (`basket_flush.rs:35`). */
+/**
+ * `MAX_ROOT_CLAIM_HOTKEY_WORK`: one validator plus its fund rows, for `claim_root_with_hotkey` (v497 `lib.rs:119`):
+ * 256 subnet slots and the root slot. It was 129 on v478.
+ */
+export const ROOT_CLAIM_HOTKEY_WORK = 258;
+/** `MAX_BASKET_FLUSH_ROWS`: queued credits a claim may flush before it runs (v497 `basket_flush.rs:36`). */
 export const ROOT_CLAIM_FLUSH_ROWS = 512;
 /**
  * Units kept free under `ROOT_CLAIM_WORK`: a fund that gains a row between the read and the block
