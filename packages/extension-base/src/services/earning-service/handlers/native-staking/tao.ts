@@ -1037,11 +1037,12 @@ export default class TaoNativeStakingPoolHandler extends BaseParaStakingPoolHand
     let minPartial: BigN | undefined;
 
     try {
+      // Not found, as when the pool pays out too little: twice the minimum at spot, which the check above trusts
       minPartial = await findMinLeg(minStake.minus(1), taoPerUnit, async (alpha) => {
         const result = (await api.call.swapRuntimeApi.simSwapAlphaForTao(netuid, alpha.toFixed(0))).toPrimitive() as { taoAmount?: number | string };
 
         return new BigN(result.taoAmount ?? 0);
-      });
+      }) ?? spotMinimum.multipliedBy(2);
     } catch (e) {
       // A runtime without the simulation: the minimum at spot
       minPartial = spotMinimum;
