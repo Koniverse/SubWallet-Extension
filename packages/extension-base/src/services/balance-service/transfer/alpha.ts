@@ -102,19 +102,19 @@ export async function validateAlphaTransfer ({ decimals, symbol, ...params }: Al
   const state = await readAlphaTransferState(params);
   const { minimum, refusal } = checkAlphaTransfer(state);
   const available = formatNumber((state.available ?? new BigN(0)).toFixed(0), decimals);
-  const key = 'bg.BALANCE.services.service.balance.transfer.alpha.';
 
+  // Keys written out in full: `build:i18n` drops every locale key its scanner cannot read
   switch (refusal) {
     case 'transferDisabled':
-      return [new TransactionError(BasicTxErrorType.UNSUPPORTED, t(`${key}transferDisabled`, { replace: { symbol } }))];
+      return [new TransactionError(BasicTxErrorType.UNSUPPORTED, t('bg.BALANCE.services.service.balance.transfer.alpha.transferDisabled', { replace: { symbol } }))];
     case 'amountBelowMinimum':
-      return [new TransactionError(BasicTxErrorType.INVALID_PARAMS, t(`${key}amountBelowMinimum`, { replace: { minimum: minimum ? formatMinimum(minimum, decimals) : '-', symbol } }))];
+      return [new TransactionError(BasicTxErrorType.INVALID_PARAMS, t('bg.BALANCE.services.service.balance.transfer.alpha.amountBelowMinimum', { replace: { minimum: minimum ? formatMinimum(minimum, decimals) : '-', symbol } }))];
     case 'recipientRejectsLocked':
-      return [new TransactionError(BasicTxErrorType.INVALID_PARAMS, t(`${key}recipientRejectsLocked`, { replace: { available, symbol } }))];
+      return [new TransactionError(BasicTxErrorType.INVALID_PARAMS, t('bg.BALANCE.services.service.balance.transfer.alpha.recipientRejectsLocked', { replace: { available, symbol } }))];
     case 'recipientLockOnOtherValidator':
-      return [new TransactionError(BasicTxErrorType.INVALID_PARAMS, t(`${key}recipientLockOnOtherValidator`, { replace: { available, symbol } }))];
+      return [new TransactionError(BasicTxErrorType.INVALID_PARAMS, t('bg.BALANCE.services.service.balance.transfer.alpha.recipientLockOnOtherValidator', { replace: { available, symbol } }))];
     case 'recipientTooManyValidators':
-      return [new TransactionError(BasicTxErrorType.INVALID_PARAMS, t(`${key}recipientTooManyValidators`))];
+      return [new TransactionError(BasicTxErrorType.INVALID_PARAMS, t('bg.BALANCE.services.service.balance.transfer.alpha.recipientTooManyValidators'))];
     default:
       return [];
   }
