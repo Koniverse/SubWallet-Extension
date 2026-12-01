@@ -1608,6 +1608,12 @@ export default class KoniExtension {
         console.log('PSPT transaction', transaction.toHex());
       } else {
         const substrateApi = this.#koniState.getSubstrateApi(chain);
+        const alphaMetadata = _TRANSFER_CHAIN_GROUP.bittensor.includes(chain) && metadata ? metadata as AlphaTokenTransferMetadata : undefined;
+
+        // A Bittensor alpha transfer names both validators: a missing one would encode as the all-zero hotkey
+        if (alphaMetadata && (!alphaMetadata.fromValidator || !alphaMetadata.toValidator)) {
+          return this.#koniState.transactionService.generateBeforeHandleResponseErrors([new TransactionError(BasicTxErrorType.INVALID_PARAMS)]);
+        }
 
         [transaction, transferAmount.value] = await createSubstrateExtrinsic({
           transferAll: !!transferAll,
@@ -1621,15 +1627,13 @@ export default class KoniExtension {
         });
 
         // Bittensor alpha: what the chain would refuse only inside the block, with the fee paid (EXT-12)
-        if (_TRANSFER_CHAIN_GROUP.bittensor.includes(chain) && metadata) {
-          const { netuid, toValidator } = metadata as AlphaTokenTransferMetadata;
-
+        if (alphaMetadata) {
           errors.push(...await validateAlphaTransfer({
             substrateApi,
             from,
             to,
-            netuid,
-            hotkey: toValidator.split('___')[0],
+            netuid: alphaMetadata.netuid,
+            hotkey: alphaMetadata.toValidator.split('___')[0],
             amount: transferAmount.value,
             decimals: _getAssetDecimals(transferTokenInfo),
             symbol: _getAssetSymbol(transferTokenInfo)

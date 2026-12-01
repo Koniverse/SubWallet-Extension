@@ -20,6 +20,8 @@ export const useTaoStakingFee = (
   const [stakingFee, setStakingFee] = useState<string | undefined>();
   const [earningSlippage, setEarningSlippage] = useState<number>(0);
   const [earningRate, setEarningRate] = useState<number>(0);
+  // What the trade returns after its fee and price impact, in the output's smallest unit, and the amount it is for
+  const [simulated, setSimulated] = useState<{ amount: string, out?: string }>();
 
   const isSubnetStaking = useMemo(() => [YieldPoolType.SUBNET_STAKING].includes(poolInfo.type), [poolInfo.type]);
 
@@ -50,6 +52,7 @@ export const useTaoStakingFee = (
           setStakingFee(isFeeShown ? formatNumber(impact.stakingTaoFee || '0', decimals, balanceNoPrefixFormater) : undefined);
           setEarningSlippage(impact.slippage);
           setEarningRate(impact.rate);
+          setSimulated({ amount, out: impact.expectedOut });
         })
         .catch((error) => {
           console.error('Failed to get earning impact:', error);
@@ -67,5 +70,8 @@ export const useTaoStakingFee = (
     };
   }, [poolInfo, amount, decimals, type, netuid, setLoadingExternal, isSubnetStaking]);
 
-  return { stakingFee, earningRate, earningSlippage };
+  // Only for the amount simulated: until the new amount's arrives, callers show the amount at spot
+  const expectedOut = simulated && simulated.amount === amount ? simulated.out : undefined;
+
+  return { stakingFee, earningRate, earningSlippage, expectedOut };
 };

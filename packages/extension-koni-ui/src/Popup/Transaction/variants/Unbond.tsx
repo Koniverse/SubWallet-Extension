@@ -128,7 +128,7 @@ const Component: React.FC = () => {
 
     [isSubnetStaking, amountValue]
   );
-  const { earningRate, earningSlippage, stakingFee } = useTaoStakingFee(
+  const { earningRate, earningSlippage, expectedOut, stakingFee } = useTaoStakingFee(
     poolInfo,
     amountValue,
     decimals,
@@ -167,7 +167,8 @@ const Component: React.FC = () => {
           decimals={decimals}
           label={t('ui.TRANSACTION.screen.Transaction.Unbond.expectedTaoToReceive')}
           suffix={bondedAsset?.symbol || ''}
-          value={BigNumber(amountValue).multipliedBy(earningRate)}
+          // The chain's simulation, fee and price impact taken off; the amount at spot when it has none
+          value={expectedOut ?? BigNumber(amountValue).multipliedBy(earningRate)}
         />
         <MetaInfo.Default
           className='__label-bottom'
@@ -190,7 +191,7 @@ const Component: React.FC = () => {
         </MetaInfo.Default>
       </MetaInfo>
     );
-  }, [t, poolInfo.metadata?.subnetData?.subnetSymbol, amountValue, earningRate, decimals, bondedAsset?.symbol]);
+  }, [t, poolInfo.metadata?.subnetData?.subnetSymbol, amountValue, expectedOut, earningRate, decimals, bondedAsset?.symbol]);
 
   // For subnet staking
 
