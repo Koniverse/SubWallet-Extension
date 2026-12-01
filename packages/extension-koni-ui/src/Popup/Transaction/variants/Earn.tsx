@@ -460,7 +460,7 @@ const Component = () => {
     [notify, onDone, onError, onHandleOneSignConfirmation, t]
   );
 
-  const { earningRate, earningSlippage, stakingFee } = useTaoStakingFee(
+  const { earningRate, earningSlippage, expectedOut, stakingFee } = useTaoStakingFee(
     poolInfo,
     amountValue,
     assetDecimals,
@@ -736,7 +736,8 @@ const Component = () => {
               decimals={assetDecimals}
               label={t('ui.TRANSACTION.screen.Transaction.Earn.expectedAlphaAmount')}
               suffix={poolInfo.metadata?.subnetData?.subnetSymbol || ''}
-              value={BigN(amountValue).multipliedBy(1 / earningRate)}
+              // The chain's simulation, fee and price impact taken off; the amount at spot when it has none
+              value={expectedOut ?? BigN(amountValue).multipliedBy(1 / earningRate)}
             />
             <MetaInfo.Default
               className='__label-bottom'
@@ -799,7 +800,7 @@ const Component = () => {
         </MetaInfo.Default>
       </>
     );
-  }, [amountValue, assetDecimals, earningRate, inputAsset.symbol, isDisabledSubnetContent, isSlippageAcceptable, maxSlippage.slippage, onOpenSlippageModal, poolChain, poolInfo.metadata.shortName, poolInfo.metadata?.subnetData?.subnetSymbol, subnetToken, t]);
+  }, [amountValue, assetDecimals, earningRate, expectedOut, inputAsset.symbol, isDisabledSubnetContent, isSlippageAcceptable, maxSlippage.slippage, onOpenSlippageModal, poolChain, poolInfo.metadata.shortName, poolInfo.metadata?.subnetData?.subnetSymbol, subnetToken, t]);
 
   // For subnet staking
 

@@ -55,6 +55,8 @@ export interface EarningImpactResult {
   slippage: number;
   rate: number;
   stakingTaoFee?: string;
+  /** What the trade returns after its fee and price impact, in the output's smallest unit: alpha for a stake, TAO for an unstake */
+  expectedOut?: string;
 }
 
 interface SubnetPosition {
@@ -157,7 +159,8 @@ export default class SubnetTaoStakingPoolHandler extends TaoNativeStakingPoolHan
         slippage: getPriceImpact(ideal, out),
         rate: spot.toNumber(),
         // An unstake pays the fee in alpha
-        stakingTaoFee: (isStake ? fee : fee.multipliedBy(spot)).integerValue(BigN.ROUND_FLOOR).toFixed(0)
+        stakingTaoFee: (isStake ? fee : fee.multipliedBy(spot)).integerValue(BigN.ROUND_FLOOR).toFixed(0),
+        expectedOut: out.integerValue(BigN.ROUND_FLOOR).toFixed(0)
       };
     } catch (e) {
       console.error(e);
@@ -193,7 +196,9 @@ export default class SubnetTaoStakingPoolHandler extends TaoNativeStakingPoolHan
       return {
         slippage: slippage.plus(0.0001).toNumber(),
         rate: rate.toNumber(),
-        stakingTaoFee: bnStakingTaoFee.toString()
+        stakingTaoFee: bnStakingTaoFee.toString(),
+        // The fee comes off the TAO going in, so the alpha out shrinks by the same share
+        expectedOut: alphaReturned.multipliedBy(new BigN(1).minus(feeRate)).integerValue(BigN.ROUND_FLOOR).toFixed(0)
       };
     }
 
@@ -209,7 +214,8 @@ export default class SubnetTaoStakingPoolHandler extends TaoNativeStakingPoolHan
     return {
       slippage: slippage.plus(0.0001).toNumber(),
       rate: rate.toNumber(),
-      stakingTaoFee: bnStakingTaoFee.toString()
+      stakingTaoFee: bnStakingTaoFee.toString(),
+      expectedOut: BigN.maximum(taoReturned.minus(bnStakingTaoFee), 0).integerValue(BigN.ROUND_FLOOR).toFixed(0)
     };
   }
 
