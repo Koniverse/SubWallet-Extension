@@ -5,7 +5,7 @@
 | Epic | EPIC-42 — QA Coverage Tracking |
 | Date | 2026-11-17 |
 | Tester | MaiThuongNinni |
-| Environment | Extension — master build 1.3.91-2, commit `6353d2e098`; draft release build 1.3.91 |
+| Environment | Extension — master build 1.3.91-2, commit `6353d2e098`; draft release build 1.3.91; production v1.3.91, tag `573411691e` |
 | Runner | manual (extension) |
 | Build under test | https://file.cdmteck.com/s/WGJCA34g3fbBwYZ (Chrome), https://file.cdmteck.com/s/AyBC5fXjnLKPZjB (Firefox) |
 | Stories tested | US-42.31 — done |
@@ -20,7 +20,7 @@
 
 ## US-42.31 — Release SubWallet Extension v1.3.91
 
-Stages 2 and 3 of four. Stage 2 is the master build, carried on from [2026-11-02](../2026-11-02/report-manual.md) where stage 1 finished on dev with AC-2-01 to AC-2-31 all passing. Stage 3 is the draft release build, which adds the fresh-install and upgrade runs. Both stages cover the same release content and the same 95-case regression checklist.
+Stages 2, 3 and 4 — every stage past dev. Stage 1 finished on [2026-11-02](../2026-11-02/report-manual.md) with AC-2-01 to AC-2-31 all passing. Stage 2 is the master build and stage 3 the draft release, both run on 11-17 and both covering the same release content and the same 95-case regression checklist; stage 3 adds the fresh-install and upgrade runs. Stage 4, production, was run after the release was published on 11-18 and is recorded here so the gate's four stages stay in one report.
 
 ### Stage 2 — master build
 
@@ -402,20 +402,32 @@ REG-EXT-42 is skipped again, for the reason given at stage 2: NFTs are auto-dete
 
 The fresh install ran the whole list on a clean browser profile. The upgrade ran it on a profile that had v1.3.90 with accounts, custom networks, custom tokens and a master password already in place. Both gave the same results — the 94 passes and the one skip — and no case behaved differently between the two paths.
 
+### Stage 4 — production
+
+Run after the release, not on 11-17 with the two stages above. v1.3.91 was tagged `573411691e` and published on 2026-11-18 02:36 UTC, and this stage was run against that published build; the result is recorded here so the gate's four stages stay in one report. The release's build date is 2026-11-16, the same build tested at stage 3, so nothing was rebuilt between the last test and the publish.
+
+| AC | Description | Result | Notes |
+|---|---|---|---|
+| AC-7a | Multisig notification (#5093) is live and working on production, no critical issues | ✅ Pass | Same behaviour as the draft build |
+| AC-7b | The chainlist maintenance (ChainList #710) is live on production | ✅ Pass | The added chains are present and the deactivated ones gone on the published build |
+| AC-7c | The reduced production recheck passes — unlock, balances, one send, one swap, the multisig notification, Manage networks | ✅ Pass | All six run, all pass |
+
+This stage is deliberately shallower than the three before it. The full 95-case list is not rerun, because the build published is the one that already passed it twice — at master and at draft. What production checks is that the publish itself did not change the build, and it did not.
+
 ### Bugs
 
-None found today, on either stage.
+None found, on any of the three stages.
 
 ## Summary
 
-Session closed. Stages 2 and 3 of the v1.3.91 release both pass, which leaves only production.
+Session closed. All four stages of the v1.3.91 release gate pass, and US-42.31 closes at 104 of 105.
 
 Stage 2, the master build: AC-3a, AC-3b, AC-4 and AC-12, 95 regression cases at 94 pass and 1 skip.
 
 Stage 3, the draft release: AC-5a, AC-5b, AC-6, AC-8, AC-9, AC-10, AC-11, AC-14 and AC-15. The same 95 cases again, then the release items repeated on a fresh install and on an upgrade from v1.3.90. The upgrade kept accounts, chains, settings and the master password, and balances survived on both a deactivated chain and a renamed one.
 
+Stage 4, production: AC-7a, AC-7b and AC-7c on the published build, after the release went out on 11-18. The reduced recheck ran all six of its items — unlock, balances, one send, one swap, the multisig notification and Manage networks — and all six pass. The release's build date is 11-16, the same build stage 3 tested, so the publish changed nothing.
+
 AC-12 settles a question the story has carried since 2026-10-12. The build takes `@subwallet/chain-list` `0.2.132`, a published release, and `fetchLatestChainData()` runs — neither of the two problems PR #5096 would introduce. ChainList #710 reaches the build without that PR, because the maintenance shipped inside `0.2.132` when ChainList PR #713 merged. #5096 is not needed for this release, and merging it as it stands would undo both halves of AC-12.
 
-AC-13 is the one line left open outside production. The five new multisig strings are still English in vi, ja, ru and zh, which is the gap US-18.5 already carries, so it is not recorded as a new finding here.
-
-Stage 4, production, is skipped and US-42.31 closes at 101 of 105. v1.3.91 is not published yet, so AC-7a, AC-7b and AC-7c cannot run; the tester will check the live build against them once it reaches the store. AC-13 is the fourth skip, for the locale reason above. Nothing is left that this build can be tested against.
+AC-13 is the one line left, and it is skipped rather than unrun. The five new multisig strings are still English in vi, ja, ru and zh, which is the gap US-18.5 already carries, so reading them here would record the same failure twice. It needs a fix next door, not another test pass.
