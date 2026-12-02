@@ -14,7 +14,7 @@
 | P1 | 0 |
 | P2 | 3 |
 | P3 | 2 |
-| Status | in progress |
+| Status | done |
 
 ---
 
@@ -153,7 +153,7 @@ All are public addresses on Bittensor mainnet, used as QR accounts or only as re
 
 ## Summary
 
-Session in progress. US-42.33 ran today for the first time, against PR #5113's Koni Dev build of 10-30.
+Session closed. US-42.33 ran today for the first time, against PR #5113's Koni Dev build of 10-30.
 
 51 of 90 AC pass and 14 fail. The other 25 were not run. 5 bugs: 3 P2, 2 P3.
 
