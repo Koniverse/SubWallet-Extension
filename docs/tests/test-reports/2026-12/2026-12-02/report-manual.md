@@ -8,13 +8,13 @@
 | Environment | Extension — Koni Dev build of PR #5113 (`refs/pull/5113/merge`, PR head `f107670913`, built 2026-12-01), manifest version 1.3.91; Chromium 1217 driven by Playwright; reads the dev static cache. Compared with v1.3.90 (`master-build draft version 90`) |
 | Runner | Playwright (Claude Code), checked by the tester |
 | Build under test | https://file.cdmteck.com/s/5sM5XiWfgXH7giD (Chrome) |
-| Stories tested | US-42.33 — in-progress |
+| Stories tested | US-42.33 — done |
 | Total bugs found | 0 |
 | P0 | 0 |
 | P1 | 0 |
 | P2 | 0 |
 | P3 | 0 |
-| Status | in progress |
+| Status | done |
 
 ---
 
@@ -98,7 +98,7 @@ Left from 12-01, now skipped or still not run:
 
 ## Summary
 
-Session in progress. The developer's fix build was rechecked against the five bugs from 12-01.
+Session closed, and US-42.33 is closed with it. The developer's fix build was rechecked against the five bugs from 12-01.
 
 Three are fixed: BUG-42.33-01 (code text in error messages), BUG-42.33-04 (unstake preview) and BUG-42.33-07 (pool cards with no rate). Two are closed no fix, both kept on purpose by the developer: BUG-42.33-02 (no APR in the 0% subnet's title) and BUG-42.33-06 (no figure in the unstake minimum message). No new bug was found.
 
