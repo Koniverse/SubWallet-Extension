@@ -128,7 +128,7 @@ const Component: React.FC = () => {
 
     [isSubnetStaking, amountValue]
   );
-  const { earningRate, earningSlippage, stakingFee } = useTaoStakingFee(
+  const { earningRate, earningSlippage, expectedOut, stakingFee } = useTaoStakingFee(
     poolInfo,
     amountValue,
     decimals,
@@ -167,7 +167,8 @@ const Component: React.FC = () => {
           decimals={decimals}
           label={t('ui.TRANSACTION.screen.Transaction.Unbond.expectedTaoToReceive')}
           suffix={bondedAsset?.symbol || ''}
-          value={BigNumber(amountValue).multipliedBy(earningRate)}
+          // The chain's simulation, fee and price impact taken off; the amount at spot when it has none
+          value={expectedOut ?? BigNumber(amountValue).multipliedBy(earningRate)}
         />
         <MetaInfo.Default
           className='__label-bottom'
@@ -190,7 +191,7 @@ const Component: React.FC = () => {
         </MetaInfo.Default>
       </MetaInfo>
     );
-  }, [t, poolInfo.metadata?.subnetData?.subnetSymbol, amountValue, earningRate, decimals, bondedAsset?.symbol]);
+  }, [t, poolInfo.metadata?.subnetData?.subnetSymbol, amountValue, expectedOut, earningRate, decimals, bondedAsset?.symbol]);
 
   // For subnet staking
 
@@ -237,6 +238,8 @@ const Component: React.FC = () => {
         return positionInfo?.activeStake || '0';
     }
   }, [mustChooseValidator, poolInfo.metadata.inputAsset, poolInfo.statistic?.assetEarning, poolInfo.type, positionInfo?.activeStake, selectedValidator?.activeStake]);
+
+  const isBittensor = useMemo(() => _STAKING_CHAIN_GROUP.bittensor.includes(poolChain), [poolChain]);
 
   const [isChangeData, setIsChangeData] = useState(false);
 
@@ -327,6 +330,12 @@ const Component: React.FC = () => {
 
     const { fastLeave, from, slug, value } = values;
 
+    // What the unstake returns in TAO, so the confirmation can warn when the network fee is not less (EXT-26)
+    const unstaked = new BigN(value);
+    const expectedTao = !isBittensor || (isSubnetStaking && earningRate <= 0)
+      ? undefined
+      : (isSubnetStaking ? unstaked.multipliedBy(earningRate) : unstaked).toFixed(0);
+
     const request: RequestYieldLeave = {
       address: from,
       amount: value,
@@ -334,7 +343,10 @@ const Component: React.FC = () => {
       slug,
       poolInfo: poolInfo,
       slippage: maxSlippage.slippage.toNumber(),
-      stakingFee: stakingFee
+      stakingFee: stakingFee,
+      expectedTao,
+      // Max: what accrues before the block goes too, rather than leaving it behind
+      unstakeAll: isBittensor ? new BigN(value).gte(bondedValue) : undefined
     };
 
     if (mustChooseValidator) {
@@ -353,7 +365,7 @@ const Component: React.FC = () => {
           setLoading(false);
         });
     }, 300);
-  }, [currentValidator, maxSlippage.slippage, mustChooseValidator, onError, onSuccess, poolInfo, positionInfo, stakingFee]);
+  }, [bondedValue, currentValidator, earningRate, isBittensor, isSubnetStaking, maxSlippage.slippage, mustChooseValidator, onError, onSuccess, poolInfo, positionInfo, stakingFee]);
 
   const onClickSubmit = useCallback((values: UnStakeParams) => {
     if (currentConfirmation) {
