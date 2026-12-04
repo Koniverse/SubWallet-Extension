@@ -10,12 +10,22 @@ import { _CardanoApi } from '@subwallet/extension-base/services/chain-service/ty
 import { BalanceItem, SusbcribeCardanoPalletBalance } from '@subwallet/extension-base/types';
 import { filterAssetsByChainAndType, reformatAddress } from '@subwallet/extension-base/utils';
 
+/** The balances read, by address. One not read is left out: its last balance stays, rather than 0 */
 async function getBalanceMap (addresses: string[], cardanoApi: _CardanoApi, isTestnet: boolean): Promise<Record<string, CardanoBalanceItem[]>> {
   const addressBalanceMap: Record<string, CardanoBalanceItem[]> = {};
 
-  for (const address of addresses) {
-    addressBalanceMap[address] = await cardanoApi.getBalanceMap(isTestnet ? reformatAddress(address, 0) : address);
-  }
+  // Asked together, so the backend reads them from Koios in one request
+  const balances = await Promise.allSettled(addresses.map((address) => cardanoApi.getBalanceMap(isTestnet ? reformatAddress(address, 0) : address)));
+
+  addresses.forEach((address, index) => {
+    const balance = balances[index];
+
+    if (balance.status === 'fulfilled') {
+      addressBalanceMap[address] = balance.value;
+    } else {
+      console.error('Error while fetching cardano balance', address, balance.reason);
+    }
+  });
 
   return addressBalanceMap;
 }
@@ -29,21 +39,21 @@ export function subscribeCardanoBalance (params: SusbcribeCardanoPalletBalance) 
   function getBalance () {
     getBalanceMap(addresses, cardanoApi, isTestnet)
       .then((addressBalanceMap) => {
+        const readAddresses = addresses.filter((address) => addressBalanceMap[address]);
+
+        // None read: no update, and the next poll tries again. A one-off refresh waits for it, not taking 0
+        if (!readAddresses.length) {
+          return;
+        }
+
         Object.values(tokens).forEach((tokenInfo) => {
           const id = getCardanoAssetId(tokenInfo);
-          const balances = addresses.map((address) => {
-            if (!addressBalanceMap[address]) {
-              return '0';
-            }
 
-            return addressBalanceMap[address].find((asset) => asset.unit === id)?.quantity || '0';
-          });
-
-          const items: BalanceItem[] = balances.map((balance, index): BalanceItem => {
+          const items: BalanceItem[] = readAddresses.map((address): BalanceItem => {
             return {
-              address: addresses[index],
+              address,
               tokenSlug: tokenInfo.slug,
-              free: balance,
+              free: addressBalanceMap[address].find((asset) => asset.unit === id)?.quantity || '0',
               locked: '0', // todo: research cardano lock balance
               state: APIItemState.READY
             };

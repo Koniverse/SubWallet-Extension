@@ -8,6 +8,7 @@ import { AssetSetting, CardanoPaginate, MetadataItem, SufficientChainsDetails, T
 import { CardanoUtxosItem } from '@subwallet/extension-base/services/balance-service/helpers/subscribe/cardano/types';
 import { _DEFAULT_ACTIVE_CHAINS, _ZK_ASSET_PREFIX, LATEST_CHAIN_DATA_FETCHING_INTERVAL } from '@subwallet/extension-base/services/chain-service/constants';
 import { BitcoinChainHandler } from '@subwallet/extension-base/services/chain-service/handler/bitcoin/BitcoinChainHandler';
+import { CARDANO_UTXO_PAGE_SIZE } from '@subwallet/extension-base/services/chain-service/handler/CardanoApi';
 import { CardanoChainHandler } from '@subwallet/extension-base/services/chain-service/handler/CardanoChainHandler';
 import { EvmChainHandler } from '@subwallet/extension-base/services/chain-service/handler/EvmChainHandler';
 import { MantaPrivateHandler } from '@subwallet/extension-base/services/chain-service/handler/manta/MantaPrivateHandler';
@@ -26,7 +27,6 @@ import { addLazy, calculateMetadataHash, fetchStaticData, filterAssetsByChainAnd
 import { BehaviorSubject, Subject } from 'rxjs';
 import Web3 from 'web3';
 
-import { isArray } from '@polkadot/util';
 import { logger as createLogger } from '@polkadot/util/logger';
 import { HexString, Logger } from '@polkadot/util/types';
 import { ExtraInfo } from '@polkadot-api/merkleize-metadata';
@@ -252,42 +252,36 @@ export class ChainService {
     return this.cardanoChainHandler.getCardanoApiByChain(slug);
   }
 
-  public async getUtxosByAddress (address: string, slug: string, paginate?: CardanoPaginate): Promise<TransactionUnspentOutput[]> {
+  /**
+   * All the address holds, or CIP-30's `paginate` page of it. `isFresh` for a caller that can't use UTxOs read a block
+   * ago. Throws when they can't be read: never a part passing for all
+   */
+  public async getUtxosByAddress (address: string, slug: string, paginate?: CardanoPaginate, isFresh = false): Promise<TransactionUnspentOutput[]> {
     const cardanoApi = this.getCardanoApi(slug);
 
     const isTestnet = slug === 'cardano_preproduction';
 
     const formattedAddress = isTestnet ? reformatAddress(address, 0) : address;
-    const limit = paginate?.limit || 100;
-    const utxos: CardanoUtxosItem[] = [];
-    let needStop = false;
-    let page = (paginate?.page || 0) + 1;
-
-    while (!needStop) {
-      const utxoRaw = await cardanoApi.getUtxos(formattedAddress, page, limit);
-
-      if (utxoRaw.length === 0 || !isArray(utxoRaw)) {
-        needStop = true;
-      } else {
-        utxos.push(...utxoRaw);
-        page++;
-      }
-    }
+    const utxos = paginate
+      ? await cardanoApi.getUtxoPage(formattedAddress, paginate.page || 0, paginate.limit || CARDANO_UTXO_PAGE_SIZE, isFresh)
+      : await cardanoApi.getAllUtxos(formattedAddress, isFresh);
 
     return convertUtxoRawToUtxo(utxos);
   }
 
+  /**
+   * An output of a transaction. Undefined for one of a transaction in no block (yet), or that it hasn't. Throws when the
+   * backend can't answer
+   */
   public getSpecificUtxo (slug: string) {
     const cardanoApi = this.getCardanoApi(slug);
 
     return async (txHash: string, txId: number): Promise<CardanoUtxosItem | undefined> => {
       const utxoRaw = await cardanoApi.getSpecificUtxo(txHash);
+      const output = utxoRaw?.outputs[txId];
 
-      if (!utxoRaw?.outputs) {
-        return undefined;
-      }
-
-      return utxoRaw.outputs[txId];
+      // The outputs of a transaction don't name it
+      return output && { ...output, tx_hash: txHash };
     };
   }
 

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as CardanoWasm from '@emurgo/cardano-serialization-lib-nodejs';
+import { CardanoProviderError } from '@subwallet/extension-base/background/errors/CardanoProviderError';
+import { CardanoProviderErrorType } from '@subwallet/extension-base/background/KoniTypes';
 import { CardanoBalanceItem, CardanoUtxosItem } from '@subwallet/extension-base/services/balance-service/helpers/subscribe/cardano/types';
 import { MetadataStore } from '@subwallet/extension-base/stores';
 import { addMetadata } from '@subwallet/extension-chains';
@@ -118,6 +120,13 @@ export const convertValueToAsset = (value: CardanoWasm.Value): CardanoBalanceIte
 
   return assets;
 };
+
+/** For a dApp: `what` its request needs could not be read, which it must not take for there being none */
+export function cardanoReadError (error: unknown, what: string): CardanoProviderError {
+  console.error(`Failed to read ${what}`, error);
+
+  return new CardanoProviderError(CardanoProviderErrorType.INTERNAL_ERROR, `Failed to load ${what}, please try again`);
+}
 
 export const convertUtxoRawToUtxo = (utxos: CardanoUtxosItem[]) => {
   return utxos.map((utxo) => {
@@ -408,12 +417,12 @@ export function extractKeyHashesFromRequiredSigners (requiredSigners?: CardanoWa
  * and returns an array of required signer key hashes in hex format.
  *
  * @param {TransactionInputs} collaterals - Collateral inputs used for script validation
- * @param getSpecificUtxo
+ * @param getSpecificUtxo - Resolves an input to its UTXO; only the address is read
  * @returns {Promise<string[]>} - Hex-encoded key hashes required to sign the transaction
  */
 export async function extractKeyHashesFromCollaterals (
   collaterals?: CardanoWasm.TransactionInputs,
-  getSpecificUtxo?: (txHash: string, txId: number) => Promise<CardanoUtxosItem | undefined>
+  getSpecificUtxo?: (txHash: string, txId: number) => Promise<Pick<CardanoUtxosItem, 'address'> | undefined>
 ): Promise<string[]> {
   if (!collaterals || !getSpecificUtxo) {
     return [];

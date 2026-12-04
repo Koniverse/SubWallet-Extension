@@ -2317,7 +2317,42 @@ export default class TransactionService {
     return emitter;
   }
 
-  private signAndSendCardanoTransaction ({ chain, id, transaction, url }: SWTransaction): TransactionEmitter {
+  /**
+   * A Cardano transfer is in a block: refresh, for the wallet's own sides, the token it moved and the ADA it spent, now
+   * rather than at the next poll
+   */
+  private refreshCardanoTransferBalances (chain: string, data: SWTransaction['data']) {
+    const { from, to, tokenSlug } = parseTransactionData<ExtrinsicType.TRANSFER_BALANCE>(data);
+    const tokenSlugs = [...new Set([this.state.chainService.getNativeTokenInfo(chain).slug, tokenSlug])].filter(Boolean);
+    const cardanoApi = this.state.chainService.getCardanoApi(chain);
+    const isTestnet = !!this.state.chainService.getChainInfoByKey(chain)?.isTestnet;
+    const addresses = new Set<string>();
+
+    [from, to].filter(Boolean).forEach((address) => {
+      try {
+        // The account's own address, which its balance is kept under: the transfer may name it in testnet format
+        addresses.add(keyring.getPair(address).address);
+      } catch (e) {
+        // Not one of the wallet's accounts
+      }
+    });
+
+    addresses.forEach((address) => {
+      // The refresh can't ask for a fresh read, and the backend keeps one a block old: a fresh one first, which the
+      // backend then keeps, for the refresh to get. As subscribeCardanoBalance, testnet in its format
+      cardanoApi.getBalanceMap(isTestnet ? reformatAddress(address, 0) : address, true)
+        .finally(() => {
+          // One request for the address: the reads of its tokens share it
+          tokenSlugs.forEach((slug) => {
+            this.state.balanceService.refreshBalanceForAddress(address, chain, slug, ExtrinsicType.TRANSFER_BALANCE)
+              .catch((error) => console.error('Failed to refresh the balance after a Cardano transfer:', error));
+          });
+        })
+        .catch(console.error);
+    });
+  }
+
+  private signAndSendCardanoTransaction ({ chain, data, id, transaction, url }: SWTransaction): TransactionEmitter {
     const emitter = new EventEmitter<TransactionEventMap>();
     const eventData: TransactionEventResponse = {
       id,
@@ -2353,6 +2388,9 @@ export default class TransactionService {
               if (!txHash) {
                 eventData.errors.push(new TransactionError(BasicTxErrorType.SEND_TRANSACTION_FAILED));
                 emitter.emit('error', eventData);
+
+                // Nothing was sent: no hash to follow
+                return;
               }
 
               eventData.extrinsicHash = txHash;
@@ -2363,9 +2401,12 @@ export default class TransactionService {
                 if (!status) {
                   eventData.errors.push(new TransactionError(BasicTxErrorType.SEND_TRANSACTION_FAILED));
                   emitter.emit('error', eventData);
+
+                  return;
                 }
 
                 emitter.emit('success', eventData);
+                this.refreshCardanoTransferBalances(chain, data);
               })
                 .catch((e: Error) => {
                   eventData.errors.push(new TransactionError(BasicTxErrorType.SEND_TRANSACTION_FAILED, e.message));

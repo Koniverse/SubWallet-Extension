@@ -22,7 +22,7 @@ import KoniState from '@subwallet/extension-base/koni/background/handlers/State'
 import { _CHAIN_VALIDATION_ERROR } from '@subwallet/extension-base/services/chain-service/handler/types';
 import { _NetworkUpsertParams } from '@subwallet/extension-base/services/chain-service/types';
 import { _generateCustomProviderKey } from '@subwallet/extension-base/services/chain-service/utils';
-import { hasSufficientCardanoValue } from '@subwallet/extension-base/services/request-service/helper';
+import { cardanoReadError, hasSufficientCardanoValue } from '@subwallet/extension-base/services/request-service/helper';
 import { AuthUrlInfo, AuthUrls } from '@subwallet/extension-base/services/request-service/types';
 import { DEFAULT_CHAIN_PATROL_ENABLE } from '@subwallet/extension-base/services/setting-service/constants';
 import { convertCardanoAddressToHex, getEVMChainInfo, reformatAddress, stripUrl } from '@subwallet/extension-base/utils';
@@ -1423,7 +1423,10 @@ export default class KoniTabs {
 
   private async cardanoGetUtxo (id: string, url: string, params: RequestCardanoGetUtxos): Promise<Cbor[] | null> {
     const { address, network } = await this.getCurrentInformationCardanoDapp(url);
-    const utxos = await this.#koniState.chainService.getUtxosByAddress(address, network, params?.paginate);
+    // Not read is not none: the dApp would take the account for holding nothing
+    const utxos = await this.#koniState.chainService.getUtxosByAddress(address, network, params?.paginate).catch((e) => {
+      throw cardanoReadError(e, 'the account\'s UTxOs');
+    });
 
     if (!params?.amount) {
       return utxos.map((utxo) => utxo.to_hex());
@@ -1454,7 +1457,9 @@ export default class KoniTabs {
 
   private async cardanoGetCollateral (id: string, url: string, params: RequestCardanoGetCollateral): Promise<Cbor[] | null> {
     const { address, network } = await this.getCurrentInformationCardanoDapp(url);
-    const utxos = await this.#koniState.chainService.getUtxosByAddress(address, network);
+    const utxos = await this.#koniState.chainService.getUtxosByAddress(address, network).catch((e) => {
+      throw cardanoReadError(e, 'the account\'s UTxOs');
+    });
 
     let expectedValue: CardanoWasm.Value = CardanoWasm.Value.zero();
 
