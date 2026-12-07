@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.3.92
+Build date: Dec 7, 2026.
+
+Features & Updates:
+- Improve Bittensor TAO & subnet support: on-chain yield, prices, staking and swap (#5112)
+
+
 ## 1.3.91
 Build date: Nov 16, 2026.
 
