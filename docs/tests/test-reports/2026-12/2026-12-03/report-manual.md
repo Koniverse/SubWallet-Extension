@@ -8,7 +8,7 @@
 | Environment | Extension — subwallet-dev build `subwallet-dev-build-2026-12-02_08-49` (branch `subwallet-dev` at the PR #5113 merge `118b52397b`), manifest version 1.3.91; Chromium 1217 driven by Playwright; reads the dev static data. Compared with the published v1.3.91 (GitHub release `v1.3.91`) |
 | Runner | Playwright (Claude Code), checked by the tester |
 | Build under test | `subwallet-dev-build-2026-12-02_08-49.zip` (Chrome) |
-| Stories tested | US-42.34 — in-progress |
+| Stories tested | US-42.34 — done |
 | Total bugs found | 0 |
 | P0 | 0 |
 | P1 | 0 |
@@ -93,6 +93,25 @@ Run by a second Claude Code agent with the same Playwright kit, on a new profile
 | AC-2-31 | Settings — language, currency and the hide-balance toggle all apply and persist | ✅ Pass | Language → Tiếng Việt: General settings becomes "Cài đặt chung", "Ngôn ngữ". Currency → "EUR - Euro": prices read €518.24 (BNB), €1,538.48 (ETH). The eye hides balances (******). After closing the browser and launching again all three stay: €, ******, "Quản lý token", "Lịch sử". Then put back to English, USD and balances shown. "Currency", "Browser notifications", "In-app notifications" stay in English in Vietnamese, as on v1.3.91. | ![](img/REG-2-31-vi.png)<br>![](img/REG-2-31-reopen.png) |
 | AC-2 | Regression pass on dev finds no new issues in the app's main functions — AC-2-01 to AC-2-31 all pass | ⏭ Skip | 16 of the 31 lines pass and none fails. 15 are skipped: 12 need a signed transaction (each was taken to its confirmation or request screen and cancelled), the passkey needs Windows Hello, WalletConnect needs a live dApp session, and no test account has a multisig or the other notification kinds. No new issue in what could be run | |
 
+### The rest of the gate — master build, draft release, production
+
+Added on 2026-12-16. The tester ran the later stages and reported them as passing; v1.3.92 was published on 2026-12-07 (GitHub release `v1.3.92`).
+
+| AC | Description | Result | Notes | Screenshot |
+|---|---|---|---|---|
+| AC-3 | Bittensor TAO & subnet support (#5112) works correctly on the master build | ✅ Pass | Reported by the tester | |
+| AC-4 | Regression pass on the master build finds no new issues | ✅ Pass | Reported by the tester | |
+| AC-5 | Bittensor TAO & subnet support (#5112) works correctly on the draft release build | ✅ Pass | Reported by the tester | |
+| AC-6 | Regression pass on the draft release build finds no new issues | ✅ Pass | Reported by the tester | |
+| AC-7a | Bittensor TAO & subnet support (#5112) is live and working on production, no critical issues | ✅ Pass | Reported by the tester | |
+| AC-7b | The reduced production recheck passes | ✅ Pass | Reported by the tester | |
+| AC-8 | The version shown in the extension is 1.3.92 on the draft and production builds | ✅ Pass | Reported by the tester | |
+| AC-9 | The master password still unlocks the wallet on every stage | ✅ Pass | Reported by the tester | |
+| AC-10 | AC-1 to AC-9 hold on a fresh install | ✅ Pass | Reported by the tester | |
+| AC-11 | AC-1 to AC-9 hold on an upgrade from v1.3.91 | ✅ Pass | Reported by the tester | |
+| AC-12 | The production static data carries the rate on the Bittensor pools | ✅ Pass | Reported by the tester. Also read from the data on 2026-12-16: the production `yield-pools.json`, updated 2026-12-15 08:09 UTC, has the rate on all 139 Bittensor pools (0 of 132 on 12-02) | |
+| AC-13 | The release build reads the production static data, not the dev data | ✅ Pass | Reported by the tester | |
+
 ## Summary
 
 Session closed. Stage 1 of the v1.3.92 gate, dev merge, ran on the subwallet-dev build. No bug found.
@@ -101,7 +120,7 @@ The Bittensor release item: AC-1-01 to AC-1-19 all pass, AC-1-20 is skipped (no 
 
 The regression pass: 16 of the 31 lines pass and none fails. The other 15 are skipped: 12 need a signed transaction and were each taken to their confirmation or request screen, the passkey needs Windows Hello, WalletConnect needs a live dApp session, and no test account has a multisig or withdraw, bridge or process notifications. So AC-2 is not ticked: the skipped lines are left for a tester with funded accounts, or for the master build (AC-4).
 
-US-42.34 now stands at 35 of 64 AC pass (AC-1-01 to AC-1-19 and 16 regression lines), none failed, 17 skipped (AC-1-20, 15 regression lines, AC-2), and 12 for the later stages.
+Added 2026-12-16: the master build, the draft release and production passed (reported by the tester), and v1.3.92 was published on 2026-12-07. US-42.34 is closed at 47 of 64 AC pass, 17 skipped, none failed. Before that, US-42.34 stood at 35 of 64 AC pass (AC-1-01 to AC-1-19 and 16 regression lines), none failed, 17 skipped (AC-1-20, 15 regression lines, AC-2), and 12 for the later stages.
 
 Compared with the published v1.3.91 on the same accounts, the release changes what users see on every Bittensor earning screen: rates instead of "Emission", one value for a position across Assets and Earning, minimums of 0.0021 TAO instead of 0.021, and sentences for every refusal.
 
