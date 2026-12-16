@@ -1,7 +1,7 @@
 // Copyright 2019-2022 @subwallet/extension-base
 // SPDX-License-Identifier: Apache-2.0
 
-import { CardanoTransferInfo, describeCardanoBuildError } from './cardano-build-error';
+import { CardanoTransferInfo, describeCardanoBuildError, readMaxSendable } from './cardano-build-error';
 
 const ada = (amount: string): CardanoTransferInfo => ({ amount, isNativeTransfer: true, nativeSymbol: 'tADA', nativeDecimals: 6, tokenSymbol: 'tADA' });
 const token: CardanoTransferInfo = { amount: '40', isNativeTransfer: false, nativeSymbol: 'tADA', nativeDecimals: 6, tokenSymbol: 'TKN' };
@@ -52,5 +52,19 @@ describe('describeCardanoBuildError', () => {
   it('asks to try again later for anything else', () => {
     expect(describeCardanoBuildError('The Cardano data provider is unavailable. Try again later.', ada('1000000')))
       .toBe('Unable to perform this transaction at the moment. Try again later');
+  });
+});
+
+describe('readMaxSendable', () => {
+  it('reads the most the account can send from an ADA shortfall', () => {
+    expect(readMaxSendable(FEE_SHORT)).toBe('19313144949');
+    expect(readMaxSendable(CHANGE_SHORT)).toBe('19313144949');
+  });
+
+  it('reads nothing where the backend does not name it', () => {
+    expect(readMaxSendable(BELOW_MINIMUM)).toBeUndefined();
+    expect(readMaxSendable('Error: Insufficient input in transaction: 1169750 lovelace missing (reason: noUtxos, available: 0)')).toBeUndefined();
+    expect(readMaxSendable(`Error: Insufficient input in transaction: 5 ${'a'.repeat(56)}4142 missing (reason: payment, available: 35)`)).toBeUndefined();
+    expect(readMaxSendable('Error: txBuildResult error: JsValue("Insufficient input in transaction. shortage: {ada in inputs: 10000000, ada in outputs: 10000000, fee 165721 }")')).toBeUndefined();
   });
 });

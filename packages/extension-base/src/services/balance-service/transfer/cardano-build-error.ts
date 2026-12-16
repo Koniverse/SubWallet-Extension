@@ -49,6 +49,17 @@ function readShortfall (message: string): Shortfall | undefined {
   };
 }
 
+/**
+ * The most lovelace the sender can send, as the backend names it when an ADA transfer is short: all its ADA less the
+ * fee, and less the ADA its tokens' change must hold. Undefined when the message does not name it (a backend before
+ * Mesh 2, a token short, or nothing left to send).
+ */
+export function readMaxSendable (message: string): string | undefined {
+  const shortfall = readShortfall(message);
+
+  return shortfall?.unit === 'lovelace' && shortfall.maxSendable?.gt(0) ? shortfall.maxSendable.toFixed(0) : undefined;
+}
+
 /** In whole units, to two decimals: up for what must be paid or kept, down for what can be sent */
 function about (value: BigN, decimals: number, rounding: 'up' | 'down'): string {
   return value.shiftedBy(-decimals).decimalPlaces(2, rounding === 'up' ? BigN.ROUND_UP : BigN.ROUND_DOWN).toString();
