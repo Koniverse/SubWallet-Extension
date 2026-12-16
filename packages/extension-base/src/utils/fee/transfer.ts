@@ -7,7 +7,7 @@ import { _SUPPORT_TOKEN_PAY_FEE_GROUP, XCM_FEE_RATIO } from '@subwallet/extensio
 import { _isSnowBridgeXcm } from '@subwallet/extension-base/core/substrate/xcm-parser';
 import { DEFAULT_CARDANO_TTL_OFFSET } from '@subwallet/extension-base/services/balance-service/helpers/subscribe/cardano/consts';
 import { createBitcoinTransaction } from '@subwallet/extension-base/services/balance-service/transfer/bitcoin-transfer';
-import { createCardanoTransaction } from '@subwallet/extension-base/services/balance-service/transfer/cardano-transfer';
+import { createCardanoTransaction, getCardanoMaxTransferable } from '@subwallet/extension-base/services/balance-service/transfer/cardano-transfer';
 import { gasSettingsForEWC, getERC20TransactionObject, getEVMTransactionObject } from '@subwallet/extension-base/services/balance-service/transfer/smart-contract';
 import { createSubstrateExtrinsic } from '@subwallet/extension-base/services/balance-service/transfer/token';
 import { createTonTransaction } from '@subwallet/extension-base/services/balance-service/transfer/ton-transfer';
@@ -122,6 +122,12 @@ export const calculateTransferMaxTransferable = async (id: string, request: Calc
   const evmAddress = u8aToHex(addressToEvm(fakeAddress)); // todo: move this
 
   const recipient = _isChainEvmCompatible(destChain) ? evmAddress : substrateAddress;
+
+  // ADA: the balance less the fee estimated for the amount typed may not be sendable, when its tokens' change must
+  // hold ADA or Max spends more UTxOs than that amount; the backend names what is (see getCardanoMaxTransferable)
+  const cardanoMaxTransferableRead = isCardanoAddress(address) && _isTokenTransferredByCardano(srcToken) && _isNativeToken(srcToken) && new BigN(freeBalance.value).gt(0)
+    ? getCardanoMaxTransferable(address, freeBalance.value)
+    : Promise.resolve(undefined);
 
   try {
     let transaction: ValidateTransactionResponseInput['transaction'];
@@ -326,6 +332,8 @@ export const calculateTransferMaxTransferable = async (id: string, request: Calc
     console.warn('Unable to estimate fee', e);
   }
 
+  const cardanoMaxTransferable = await cardanoMaxTransferableRead;
+
   if (isTransferLocalTokenAndPayThatTokenAsFee && feeChainType === 'substrate') {
     if (_SUPPORT_TOKEN_PAY_FEE_GROUP.assetHub.includes(srcChain.slug)) {
       const estimatedFeeNative = (BigInt(estimatedFee) * BigInt(FEE_COVERAGE_PERCENTAGE_SPECIAL_CASE) / BigInt(100)).toString();
@@ -350,6 +358,8 @@ export const calculateTransferMaxTransferable = async (id: string, request: Calc
   } else {
     if (!_isNativeToken(srcToken)) {
       maxTransferable = BigN(freeBalance.value);
+    } else if (cardanoMaxTransferable) {
+      maxTransferable = BigN(cardanoMaxTransferable);
     } else {
       maxTransferable = BigN(freeBalance.value).minus(new BigN(estimatedFee));
     }
