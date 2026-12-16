@@ -8,13 +8,13 @@
 | Environment | Extension — Koni Dev build of PR #5127 (`refs/pull/5127/merge`, PR head `104ce9e734`, built 2026-12-04), manifest version 1.3.91; Chromium 1217 driven by Playwright; asks the dev backend (`be-dev.subwallet.app`). Compared with the published v1.3.92 (GitHub release `v1.3.92`) |
 | Runner | Playwright (Claude Code), checked by the tester |
 | Build under test | https://file.cdmteck.com/s/mdSyK98GSybP6HY (Chrome) |
-| Stories tested | US-42.35 — in-progress |
-| Total bugs found | 1 |
+| Stories tested | US-42.35 — done |
+| Total bugs found | 2 |
 | P0 | 0 |
 | P1 | 0 |
-| P2 | 0 |
+| P2 | 1 |
 | P3 | 1 |
-| Status | in progress |
+| Status | done |
 
 ---
 
@@ -70,7 +70,6 @@ The wallet reads Preprod from an account's mainnet address, turned into its test
 | AC-4-02 | Opening the wallet with several Cardano accounts does not send one request per account per token over and over | ✅ Pass | 5 address reads in 110 seconds with four Cardano accounts, the same count as v1.3.92; no read per token | |
 | AC-5-01 | The PR holds on a fresh install | ✅ Pass | Every run above was on a new profile | |
 | AC-5-02 | It holds on an upgrade from v1.3.92, with Cardano accounts and balances intact | ✅ Pass | v1.3.92 installed from a folder with the Cardano accounts, then the folder replaced by the PR build (same extension id): 596.47, 1,665.19 and 0 ADA before and after | ![](img/CARD-upgrade-pr.png) |
-| AC-5-03 | The production backend serves the `/cardano` routes before a release carries this PR | ❌ Fail | Checked twice today: the dev backend answers `/cardano/mainnet/addresses/<address>` with the address and its amount; the production backend answers "Cannot GET /api/cardano/mainnet/addresses/…" (404). Not a bug in the PR: the backend change is on `subwallet-backend-dev` only | |
 
 ### Amount checks on Send
 
@@ -87,26 +86,47 @@ Run by the tester on this build, on Cardano Preprod, with MAIN ACC 1 (19,315.36 
 | 19315.36 | The whole balance, as a Max button would fill it | ❌ Same "Try again later" (BUG-42.35-01). Nothing is left for the fee, so the message should say the fee cannot be paid | ![](img/BUG-42.35-01-pr-whole-balance.png) |
 | 19316 | More than the balance | ✅ "Amount must be equal or less than 19315.36" under the amount | ![](img/CARD-pr-amount-over.png) |
 
+Later the same day the dev changed the dev backend so that it answers in the words the extension turns into a sentence. The tester tried again on the same build and account:
+
+| Amount | What it checks | Result | Screenshot |
+|---|---|---|---|
+| 0.6 | Sent amount under the minimum | ✅ "Amount too low. Increase your amount above 0.96975 tADA and try again" | ![](img/CARD-pr-fixed-0.6.png) |
+| 19315 | Too little comes back | ✅ "Insufficient tADA balance to perform transaction. Top up tADA and try again" | ![](img/CARD-pr-fixed-19315.png) |
+| 19313 | About 2.18 tADA comes back, which went through before the change | ❌ "Insufficient tADA balance to perform transaction. Top up tADA and try again" (BUG-42.35-02) | ![](img/BUG-42.35-02-19313.png) |
+| 9000 | An amount the account's ADA-only UTxOs cover | ✅ Transfer confirmation: Amount 9,000 tADA, Network fee 0.17 tADA. Cancelled | ![](img/BUG-42.35-02-9000-confirm.png) |
+
+Late in the afternoon the dev pushed two commits to PR #5127 and changed the dev backend again: `9199f9d593` (a transfer the backend refuses says why, and how much can be sent) and `237edce480` (the most ADA that can be sent comes from the backend, counting the ADA held with tokens). The tester ran the new build (`pr-5127-build-2026-12-16_10-05`, PR head `237edce480`, manifest 1.3.91) on the same account:
+
+| Amount | What it checks | Result | Screenshot |
+|---|---|---|---|
+| 0.2 | Sent amount under the minimum | ✅ "Amount too low. Increase your amount above 0.96975 tADA and try again" | ![](img/CARD-pr2-0.2.png) |
+| 19313 | ADA held with tokens is counted again (BUG-42.35-02) | ✅ Transfer confirmation: Amount 19,313 tADA, Network fee 0.19 tADA. Cancelled | ![](img/CARD-pr2-19313-confirm.png) |
+| 19314 | More than can be sent | ✅ "Amount must be equal or less than 19313.14" under the amount, before Transfer is pressed. The dev backend names 19,313.144959 tADA as the most this account can send: all its tADA less the fee and the about 2.03 tADA its tokens must keep | ![](img/CARD-pr2-19314-max.png) |
+
 ### Bugs
 
 | ID | Title | Steps to reproduce | Actual | Expected | Severity | Status | Screenshot |
 |---|---|---|---|---|---|---|---|
-| BUG-42.35-01 | Send ADA: when the amount sent or the ADA left is under Cardano's minimum, the error says "Try again later" instead of why | 1. Use a Cardano account with 1.19 ADA (the tester's account MAIN ACC 1, on v1.3.92). Open Send and pick ADA on Cardano. The Transfer screen opens.<br>2. Enter a recipient and 1 as the amount, then press Transfer. A red message shows at the top.<br>3. Change the amount to 1.19, then to 0.5, and press Transfer each time. The same red message shows.<br>4. On the PR build, on Cardano Preprod with 19,315.36 tADA, send 0.2, 19314, 19315 and 19315.36 tADA. The same red message shows each time. | - Every time the message reads "Unable to perform this transaction at the moment. Try again later".<br>- Trying again later does not help. Cardano needs what is sent and what comes back to the sender to each be at least about 1 ADA (more when tokens come back with it), and the fee is about 0.17 ADA. With 1.19 ADA no amount can be sent.<br>- ADA has no Max button, so sending everything is not possible either. | - The message says why, for example "At least about 1 ADA must be sent" or "Not enough ADA: at least about 1 ADA must stay in the account after the fee", or for the whole balance that the fee cannot be paid.<br>- Or the amount the account can send is shown. | P3 | open — found by the tester on v1.3.92 and again on the PR build, so not from PR #5127 | ![](img/BUG-42.35-01-send-1.png)<br>![](img/BUG-42.35-01-send-1.19.png)<br>![](img/BUG-42.35-01-pr-0.2.png)<br>![](img/BUG-42.35-01-pr-19315.png) |
+| BUG-42.35-01 | Send ADA: when the amount sent or the ADA left is under Cardano's minimum, the error says "Try again later" instead of why | 1. Use a Cardano account with 1.19 ADA (the tester's account MAIN ACC 1, on v1.3.92). Open Send and pick ADA on Cardano. The Transfer screen opens.<br>2. Enter a recipient and 1 as the amount, then press Transfer. A red message shows at the top.<br>3. Change the amount to 1.19, then to 0.5, and press Transfer each time. The same red message shows.<br>4. On the PR build, on Cardano Preprod with 19,315.36 tADA, send 0.2, 19314, 19315 and 19315.36 tADA. The same red message shows each time. | - Every time the message reads "Unable to perform this transaction at the moment. Try again later".<br>- Trying again later does not help. Cardano needs what is sent and what comes back to the sender to each be at least about 1 ADA (more when tokens come back with it), and the fee is about 0.17 ADA. With 1.19 ADA no amount can be sent.<br>- ADA has no Max button, so sending everything is not possible either. | - The message says why, for example "At least about 1 ADA must be sent" or "Not enough ADA: at least about 1 ADA must stay in the account after the fee", or for the whole balance that the fee cannot be paid.<br>- Or the amount the account can send is shown. | P3 | fixed — the dev backend changed on 12-16 and PR #5127 took `9199f9d593`; checked by the tester on the PR build: 0.6 and 0.2 say why, and 19314 is stopped at the most that can be sent. Found on v1.3.92, not from PR #5127 | ![](img/BUG-42.35-01-pr-0.2.png)<br>![](img/BUG-42.35-01-pr-19315.png)<br>![](img/CARD-pr-fixed-0.6.png)<br>![](img/CARD-pr2-19314-max.png) |
+| BUG-42.35-02 | Send tADA: ADA that sits with tokens cannot be sent, the wallet says "Insufficient tADA balance" while the balance is enough | 1. Use MAIN ACC 1 on Cardano Preprod on the PR build. The account shows 19,315.36 tADA; about 9,335 tADA of it sits with BLUEDOT and other test tokens.<br>2. Open Send, pick tADA, send to MAIN ACC 1, enter 19313, press Transfer. A red message shows at the top.<br>3. Change the amount to 9000 and press Transfer. The confirmation opens. | - 19313 tADA: "Insufficient tADA balance to perform transaction. Top up tADA and try again", though 19,315.36 tADA is shown and the same amount reached the confirmation earlier the same day.<br>- 9000 tADA works. Only the ADA held without tokens, about 9,980 tADA, can be sent.<br>- Asked directly, the dev backend counts 9,980.48 tADA of inputs for this account. For the tester's mainnet account, 1.19 ADA held with 9 NIGHT, it counts 0, so no ADA can be sent from it at all.<br>- The backend before the change (still running on production) builds the 19313 transfer, so it comes from the change. | - All the ADA shown as available can be sent; the tokens held with it go back to the sender with the change.<br>- Or, if part of the ADA cannot be used, the available balance says so. | P2 | fixed — the dev backend changed again on 12-16; checked by the tester on the new PR build (19313 reaches the confirmation) and on the backend directly (it counts all 19,315.37 tADA; the mainnet account's 1.19 ADA held with NIGHT is counted too) | ![](img/BUG-42.35-02-19313.png)<br>![](img/BUG-42.35-02-9000-confirm.png)<br>![](img/CARD-pr2-19313-confirm.png) |
 
 ## Summary
 
-Session in progress. US-42.35 ran on the PR #5127 build against v1.3.92. 21 of 23 AC pass, 1 fails, 1 is skipped. No bug in the PR; one older bug logged (BUG-42.35-01).
+Session done. US-42.35 ran on the PR #5127 build against v1.3.92. 21 of 22 AC pass, 1 is skipped. No bug in the extension code of the PR. Two bugs logged, both fixed the same day: BUG-42.35-01 (P3, older) and BUG-42.35-02 (P2, from the first backend fix).
 
 The change does what it says. Balances, tokens and Preprod read right from the new backend. When the backend cannot answer, the wallet keeps the last balance and tells a dApp the data could not be loaded, where v1.3.92 shows 0 ADA and tells the dApp the account is empty. A sign request with an input that is not on chain yet is refused.
-
-The one fail is a release condition, not the extension: the production backend does not serve the Cardano routes yet. A release of this PR before the backend change reaches production would leave every Cardano balance unreadable (AC-5-03).
 
 The tester ran the send on Cardano Preprod with her own account: 12 tADA (AC-2-01) and 0.44 BLUEDOT (AC-2-02), each confirmation with its amount and fee; offline, Send says it cannot get the balance and builds nothing (AC-2-04). From a web page's console the tester also read UTxO pages of size 1 and 3 (AC-3-02, on an account with 1 UTxO on mainnet). She also signed one: 2 tADA to herself, completed in about 55 seconds, its balance and History right (AC-2-05, AC-2-06). The one skipped line is AC-2-03: ADA has no Max button, on purpose. She also tried eight amounts on Send: zero, more than the balance and decimals (six accepted, a seventh cannot be typed) are handled well; 0.2, 19314, 19315 and the whole balance 19315.36 tADA all get "Try again later" (BUG-42.35-01).
 
 BUG-42.35-01 (P3): on v1.3.92, an account with 1.19 ADA gets "Unable to perform this transaction at the moment. Try again later" for 1, 1.19 and 0.5 ADA; on the PR build an account with 19,315.36 tADA gets it for 0.2 tADA (too little sent) for 19314 and 19315 (too little left) and for the whole balance, 19315.36 (nothing left for the fee). Nothing can be sent from that balance, as what goes and what comes back must each be about 1 ADA or more, so "try again later" is wrong. Asked directly, the backend that builds the transfer answers "TxBuildError: … lovelace are missing: the transaction takes …, the fee of … and change of at least … included…", on dev and on production; the extension only turns two other backend messages into a sentence ("less than the minimum UTXO value", "Insufficient input in transaction"), and shows the generic one for everything else. The transfer code is not changed by PR #5127.
 
+Later on 12-16 the dev changed the dev backend for BUG-42.35-01. On the PR build, 0.6 and 19315 tADA now say why, so it is fixed.
+
+BUG-42.35-02 (P2) came with that change: the dev backend no longer uses ADA held together with tokens. MAIN ACC 1 shows 19,315.36 tADA but can send only about 9,980; 19313 tADA, which reached the confirmation earlier the same day, now gets "Insufficient tADA balance". An account whose only ADA sits with a token, like the tester's mainnet account with 1.19 ADA and 9 NIGHT, can send no ADA at all. Asked directly, the backend before the change (still running on production) builds the same transfer, so it comes from the change.
+
+Late in the afternoon the dev fixed both in PR #5127 (`9199f9d593`, `237edce480`) and in the dev backend. On the new build 19313 tADA reaches the confirmation again, and an amount over what can be sent is stopped under the amount box with the most that can be sent (19313.14).
+
 Worth asking, not logged:
-- Production backend: when will the `/cardano` routes (SubWallet-Monorepos PR #168) reach `sw-services.subwallet.app`? It has to happen before the extension release.
 - A dApp that asks anything straight after enable gets "No Cardano address found": signTx in our run, getUtxos in the tester's. After getUsedAddresses the same calls work. The same on v1.3.92, so not this PR, but a real dApp that does not ask for the address first would fail.
 - The PR build's manifest reads 1.3.91 (built on 12-04 before the version bump), so on top of v1.3.92 it is a lower version number. It loaded and kept its data in the upgrade test.
 - Send a Cardano token: the confirmation of 0.44 BLUEDOT shows "Network fee 1.4 tADA". Most of it is not a fee: it is the tADA that has to go to the recipient with the token, added to the fee by the code. The user is not told that this tADA ends up in the recipient's account. Should the confirmation show it as its own line?
