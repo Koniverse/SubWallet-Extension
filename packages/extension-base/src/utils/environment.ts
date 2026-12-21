@@ -5,7 +5,7 @@ import { isSupportWindow } from '@subwallet/extension-base/utils/mv3';
 import Bowser from 'bowser';
 
 import { EnvironmentSupport, RuntimeEnvironment, RuntimeEnvironmentInfo, TargetEnvironment } from '../background/KoniTypes';
-import { SW_EXTERNAL_SERVICES_API } from '../constants';
+import { BACKEND_API_URL, SW_EXTERNAL_SERVICES_API } from '../constants';
 import { ProxyServiceRoute } from '../types/environment';
 
 function detectRuntimeEnvironment (): RuntimeEnvironmentInfo {
@@ -106,6 +106,21 @@ function formatExternalServiceApi (url: string, isTestnet?: boolean): string {
 
 export async function fetchFromProxyService (service: ProxyServiceRoute, path: string, options: RequestInit, isTestnet?: boolean) {
   const baseUrl = formatExternalServiceApi(`${SW_EXTERNAL_SERVICES_API}${service}`, isTestnet);
+  const url = `${baseUrl}${path}`;
+  const headers = {
+    [HEADERS.PLATFORM]: TARGET_ENV,
+    ...(options.headers || {})
+  };
+
+  return fetch(url, {
+    ...options,
+    headers
+  });
+}
+
+/** Like fetchFromProxyService, on the SubWallet backend (BACKEND_API_URL): `service` is its route, e.g. '/cardano' */
+export async function fetchFromBackendService (service: string, path: string, options: RequestInit, isTestnet?: boolean) {
+  const baseUrl = formatExternalServiceApi(`${BACKEND_API_URL}${service}`, isTestnet);
   const url = `${baseUrl}${path}`;
   const headers = {
     [HEADERS.PLATFORM]: TARGET_ENV,
