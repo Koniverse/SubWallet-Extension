@@ -152,7 +152,8 @@ export interface _CardanoApi extends _ChainBaseApi, _CardanoUtilsApi {
 }
 
 interface _CardanoUtilsApi {
-  getBalanceMap (address: string): Promise<CardanoBalanceItem[]>
+  /** Empty for an address that holds nothing. Throws when the balance can't be read */
+  getBalanceMap (address: string, isFresh?: boolean): Promise<CardanoBalanceItem[]>
 }
 
 export interface EstimateExternalMessageFee {

@@ -6,8 +6,8 @@ import { _AssetType, _ChainAsset } from '@subwallet/chain-list/types';
 import { ErrorValidation } from '@subwallet/extension-base/background/KoniTypes';
 import { CardanoTxJson, CardanoTxOutput } from '@subwallet/extension-base/services/balance-service/helpers/subscribe/cardano/types';
 import { CardanoAssetMetadata, getAdaBelongUtxo, getCardanoTxFee, splitCardanoId } from '@subwallet/extension-base/services/balance-service/helpers/subscribe/cardano/utils';
+import { describeCardanoBuildError, readMaxSendable } from '@subwallet/extension-base/services/balance-service/transfer/cardano-build-error';
 import { _CardanoApi } from '@subwallet/extension-base/services/chain-service/types';
-import { toUnit } from '@subwallet/extension-base/utils';
 import subwalletApiSdk from '@subwallet-monorepos/subwallet-services-sdk';
 
 export interface CardanoTransactionConfigProps {
@@ -34,22 +34,6 @@ export interface CardanoTransactionConfig {
   errors?: ErrorValidation[]
 }
 
-enum POPULAR_CARDANO_ERROR_PHRASE {
-  NOT_MATCH_MIN_AMOUNT = 'less than the minimum UTXO value',
-  INSUFFICIENT_INPUT = 'Insufficient input in transaction'
-}
-
-function getFirstNumberAfterSubstring (inputStr: string, subStr: string) {
-  const regex = new RegExp(`(${subStr})\\D*(\\d+)`);
-  const match = inputStr.match(regex);
-
-  if (match) {
-    return parseInt(match[2], 10);
-  } else {
-    return null;
-  }
-}
-
 export async function createCardanoTransaction (params: CardanoTransactionConfigProps): Promise<[CardanoTransactionConfig | null, string]> {
   const { cardanoTtlOffset, from, networkKey, to, tokenInfo, transferAll, value } = params;
 
@@ -72,22 +56,15 @@ export async function createCardanoTransaction (params: CardanoTransactionConfig
     });
   } catch (error) {
     const errorMessage = (error as Error).message;
-    const tokenDecimals = params.tokenInfo.decimals || 0; // todo: review if should use nativeTokenDecimals?
-    const nativeTokenSymbol = params.nativeTokenInfo.symbol;
-
-    if (errorMessage.includes(POPULAR_CARDANO_ERROR_PHRASE.NOT_MATCH_MIN_AMOUNT)) {
-      const minAdaRequiredRaw = getFirstNumberAfterSubstring(errorMessage, POPULAR_CARDANO_ERROR_PHRASE.NOT_MATCH_MIN_AMOUNT);
-      const minAdaRequired = minAdaRequiredRaw ? toUnit(minAdaRequiredRaw, tokenDecimals) : 1;
-
-      throw new Error(`Amount too low. Increase your amount above ${minAdaRequired} ${nativeTokenSymbol} and try again`);
-    }
-
-    if (errorMessage.includes(POPULAR_CARDANO_ERROR_PHRASE.INSUFFICIENT_INPUT)) {
-      throw new Error(`Insufficient ${nativeTokenSymbol} balance to perform transaction. Top up ${nativeTokenSymbol} and try again`);
-    }
 
     console.error(`Transaction is not built successfully: ${errorMessage}`);
-    throw new Error('Unable to perform this transaction at the moment. Try again later');
+    throw new Error(describeCardanoBuildError(errorMessage, {
+      amount: value,
+      isNativeTransfer,
+      nativeSymbol: params.nativeTokenInfo.symbol,
+      nativeDecimals: params.nativeTokenInfo.decimals || 0,
+      tokenSymbol: tokenInfo.symbol
+    }));
   }
 
   if (!payload) {
@@ -113,6 +90,47 @@ export async function createCardanoTransaction (params: CardanoTransactionConfig
   };
 
   return [tx, value];
+}
+
+// How long the most an address can send is kept for its balance: the send screen asks it again at every keystroke
+const MAX_TRANSFERABLE_KEPT_MS = 30_000;
+const maxTransferableReads = new Map<string, { at: number, read: Promise<string | undefined> }>();
+
+async function readCardanoMaxTransferable (address: string, balance: string): Promise<string | undefined> {
+  try {
+    await subwalletApiSdk.cardanoApi.fetchUnsignedPayload({ sender: address, receiver: address, unit: 'lovelace', quantity: balance });
+  } catch (error) {
+    return readMaxSendable(error instanceof Error ? error.message : String(error));
+  }
+
+  // The whole balance cannot also pay a fee: a backend that builds it does not say what can be sent
+  return undefined;
+}
+
+/**
+ * The most lovelace `address` can send, as the backend reckons it over all its UTxOs: the balance less the fee of a
+ * transfer spending them all, and less the ADA its tokens' change must hold. The backend is asked to build a transfer
+ * of the whole balance, and refuses it naming that amount. Undefined when it does not name it (a backend before
+ * Mesh 2) or cannot be asked: the balance less an estimated fee is then all there is.
+ */
+export function getCardanoMaxTransferable (address: string, balance: string): Promise<string | undefined> {
+  const now = Date.now();
+
+  for (const [key, { at }] of maxTransferableReads) {
+    if (now - at >= MAX_TRANSFERABLE_KEPT_MS) {
+      maxTransferableReads.delete(key);
+    }
+  }
+
+  const key = `${address}|${balance}`;
+  let kept = maxTransferableReads.get(key);
+
+  if (!kept) {
+    kept = { at: now, read: readCardanoMaxTransferable(address, balance) };
+    maxTransferableReads.set(key, kept);
+  }
+
+  return kept.read;
 }
 
 function validatePayload (payload: string, params: CardanoTransactionConfigProps) {

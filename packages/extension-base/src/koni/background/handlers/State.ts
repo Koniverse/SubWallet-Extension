@@ -39,7 +39,7 @@ import OpenGovService from '@subwallet/extension-base/services/open-gov';
 import { PriceService } from '@subwallet/extension-base/services/price-service';
 import RequestService from '@subwallet/extension-base/services/request-service';
 import { openPopup } from '@subwallet/extension-base/services/request-service/handler/PopupHandler';
-import { convertAssetToValue, convertValueToAsset, extractKeyHashesFromCollaterals, extractKeyHashesFromRequiredSigners, extractKeyHashesFromScripts, extractKeyHashesFromWithdrawals, extractKeyHashFromCertificate, getBalanceAddressMap } from '@subwallet/extension-base/services/request-service/helper';
+import { cardanoReadError, convertAssetToValue, convertUtxoRawToUtxo, convertValueToAsset, extractKeyHashesFromCollaterals, extractKeyHashesFromRequiredSigners, extractKeyHashesFromScripts, extractKeyHashesFromWithdrawals, extractKeyHashFromCertificate, getBalanceAddressMap } from '@subwallet/extension-base/services/request-service/helper';
 import { AuthUrls, MetaRequest, SignRequest } from '@subwallet/extension-base/services/request-service/types';
 import SettingService from '@subwallet/extension-base/services/setting-service/SettingService';
 import DatabaseService from '@subwallet/extension-base/services/storage-service/DatabaseService';
@@ -1389,7 +1389,9 @@ export default class KoniState {
     networkKey = chainInfo?.slug || 'cardano';
     const cardanoApi = this.chainService.getCardanoApi(networkKey);
     const networkAddress = reformatAddress(address, chainInfo?.isTestnet ? 0 : 1);
-    const balances = await cardanoApi.getBalanceMap(networkAddress);
+    const balances = await cardanoApi.getBalanceMap(networkAddress).catch((e) => {
+      throw cardanoReadError(e, 'the account\'s balance');
+    });
 
     return convertAssetToValue(balances);
   }
@@ -1467,25 +1469,53 @@ export default class KoniState {
     });
 
     networkKey = currentCardanoNetwork?.slug || 'cardano';
-    const allUtxos = await this.chainService.getUtxosByAddress(currentAddress, networkKey);
+    const fetchUtxo = this.chainService.getSpecificUtxo(networkKey);
+    // Read now, not a block ago: the dApp may have picked inputs newer than that. All of them or none: an input of the
+    // account's left out would pass for another's, and what the transaction takes from the account be shown short
+    const allUtxos = await this.chainService.getUtxosByAddress(currentAddress, networkKey, undefined, true).catch((e) => {
+      throw cardanoReadError(e, 'the account\'s UTxOs');
+    });
+    const findOwnUtxo = (txHash: string, index: number) => allUtxos.find((utxo) => {
+      const txIn = utxo.input();
 
-    const outputTransactionUnSpend = CardanoWasm.TransactionOutputs.new();
+      return txIn.transaction_id().to_hex() === txHash && txIn.index() === index;
+    });
 
-    inputs.to_js_value().forEach((input) => {
-      const availableUtxo = allUtxos.find((utxo) => {
-        const txIn = utxo.input();
+    /**
+     * What an input spends, if the account's. One not among its UTxOs read above is another's, or the account's own
+     * but newer than that read: looked up by the transaction it comes from
+     */
+    const findOwnInput = async (txHash: string, index: number): Promise<CardanoWasm.TransactionOutput | undefined> => {
+      const ownUtxo = findOwnUtxo(txHash, index);
 
-        return txIn.transaction_id().to_hex() === input.transaction_id && txIn.index() === input.index;
+      if (ownUtxo) {
+        return ownUtxo.output();
+      }
+
+      const utxo = await fetchUtxo(txHash, index).catch((e) => {
+        throw cardanoReadError(e, 'the inputs of the transaction');
       });
 
-      if (availableUtxo) {
-        const keyHash = availableUtxo.output().address().payment_cred()?.to_keyhash()?.to_hex();
+      // Of a transaction in no block yet: whose it is can't be known, nor so what the transaction takes from the account
+      if (!utxo) {
+        throw new CardanoProviderError(CardanoProviderErrorType.INTERNAL_ERROR, 'An input of the transaction is not on chain yet, please try again once the transaction it comes from is confirmed');
+      }
+
+      return isSameAddress(utxo.address, currentAddress) ? convertUtxoRawToUtxo([utxo])[0].output() : undefined;
+    };
+
+    const outputTransactionUnSpend = CardanoWasm.TransactionOutputs.new();
+    const ownInputs = await Promise.all(inputs.to_js_value().map((input) => findOwnInput(input.transaction_id, input.index)));
+
+    ownInputs.forEach((output) => {
+      if (output) {
+        const keyHash = output.address().payment_cred()?.to_keyhash()?.to_hex();
 
         if (keyHash) {
           requireKeyHashes.push(keyHash);
         }
 
-        outputTransactionUnSpend.add(availableUtxo.output());
+        outputTransactionUnSpend.add(output);
       }
     });
 
@@ -1535,12 +1565,22 @@ export default class KoniState {
     }
 
     const transactionBody = tx.body();
-    const getSpecificUtxo = this.chainService.getSpecificUtxo.bind(this);
+
+    // A collateral is nearly always one of the account's own UTxOs, read above: only the others need a request
+    const findCollateralUtxo = async (txHash: string, index: number) => {
+      const ownUtxo = findOwnUtxo(txHash, index);
+
+      return ownUtxo
+        ? { address: ownUtxo.output().address().to_bech32() }
+        : fetchUtxo(txHash, index).catch((e) => {
+          throw cardanoReadError(e, 'the collateral of the transaction');
+        });
+    };
 
     requireKeyHashes.push(...extractKeyHashFromCertificate(transactionBody.certs()));
     requireKeyHashes.push(...extractKeyHashesFromWithdrawals(transactionBody.withdrawals()));
     requireKeyHashes.push(...extractKeyHashesFromRequiredSigners(transactionBody.required_signers()));
-    requireKeyHashes.push(...(await extractKeyHashesFromCollaterals(transactionBody.collateral(), getSpecificUtxo(networkKey))));
+    requireKeyHashes.push(...(await extractKeyHashesFromCollaterals(transactionBody.collateral(), findCollateralUtxo)));
     requireKeyHashes.push(...extractKeyHashesFromScripts(tx.witness_set().native_scripts()));
 
     requireKeyHashes = [...new Set(requireKeyHashes)];
