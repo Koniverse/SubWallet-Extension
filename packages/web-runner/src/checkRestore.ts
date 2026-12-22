@@ -2,20 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { SWHandler } from '@subwallet/extension-base/koni/background/handlers';
-import { isWebRunnerDataReset } from '@subwallet/extension-base/koni/background/handlers/Mobile';
+import { isIndexedDBReset, isLocalStorageReset } from '@subwallet/extension-base/koni/background/handlers/Mobile';
 
-import { PageStatus, responseMessage } from './messageHandle';
+import { responseMessage } from './messageHandle';
 
 export async function checkRestore (): Promise<void> {
-  const needRestore = await isWebRunnerDataReset();
+  try {
+    const targets = { storage: isLocalStorageReset(), indexedDB: await isIndexedDBReset() };
 
-  if (needRestore) {
-    responseMessage({ id: '0', response: { status: 'require_restore' } } as PageStatus);
+    if (targets.storage || targets.indexedDB) {
+      const restored = SWHandler.instance.mobileHandler.waitRestore(targets);
 
-    try {
-      await SWHandler.instance.mobileHandler.waitRestore();
-    } catch (e) {
-      console.error(e);
+      responseMessage({ id: '0', response: { status: 'require_restore', targets } });
+      await restored;
     }
+  } catch (error) {
+    responseMessage({ id: '0', response: { status: 'restore_failed' } });
+    throw error;
   }
 }

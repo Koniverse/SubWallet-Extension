@@ -11,7 +11,10 @@ export interface CustomResponse<T> {
   error?: string
 }
 
-export type PageStatus = CustomResponse<{ status: 'init' | 'load' | 'crypto_ready' | 'require_restore' }>
+export type PageStatus = CustomResponse<{
+  status: 'init' | 'load' | 'crypto_ready' | 'require_restore' | 'restore_failed',
+  targets?: { storage: boolean; indexedDB: boolean }
+}>
 
 export function responseMessage (response: TransportResponseMessage<keyof RequestSignatures> | PageStatus) {
   // @ts-ignore

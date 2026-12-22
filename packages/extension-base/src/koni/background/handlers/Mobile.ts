@@ -18,15 +18,31 @@ export function isLocalStorageReset (): boolean {
   }
 }
 
+// A failed read is not evidence of an empty database. Importing over a live
+// database clears tables. Retry the read once, then let the host remount the page.
 export async function isIndexedDBReset (): Promise<boolean> {
-  try {
-    return (await SWHandler.instance.state.dbService.stores.migration.table.count()) < 1;
-  } catch (e) {
-    return true;
+  for (let attempt = 0; ; attempt++) {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+
+    try {
+      const count = await Promise.race([
+        SWHandler.instance.state.dbService.stores.migration.table.count(),
+        new Promise<never>((_resolve, reject) => {
+          timeout = setTimeout(() => reject(new Error('Database check timed out')), 8000);
+        })
+      ]);
+
+      return count < 1;
+    } catch (error) {
+      if (attempt > 0) {
+        throw error;
+      }
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 }
 
-// Detect problems on the web-runner
 export async function isWebRunnerDataReset (): Promise<boolean> {
   return isLocalStorageReset() || await isIndexedDBReset();
 }
@@ -51,20 +67,16 @@ const DEFAULT_SERVICE_MAP = {
 };
 
 export default class Mobile {
-  // @ts-ignore
   private state: KoniState;
   private restoreHandler = createPromiseHandler<void>();
-  private lastRestoreData: {storage?: Record<string, string>, indexedDB?: DexieExportJsonStructure} = {};
+  private lastRestoreData: { indexedDB?: DexieExportJsonStructure } = {};
+  private restoreTargets?: { storage: boolean; indexedDB: boolean };
 
   constructor (state: KoniState) {
     this.state = state;
 
-    if (!isLocalStorageReset()) {
-      swStorage.copy().then((data) => {
-        this.lastRestoreData.storage = data;
-      }).catch(console.error);
-    }
-
+    // The handler is constructed lazily. Keep the last good DB for the backup
+    // merge, without exporting the database on every healthy cold start.
     (async () => {
       if (!(await isIndexedDBReset())) {
         this.lastRestoreData.indexedDB = await state.dbService.getExportJson();
@@ -190,25 +202,63 @@ export default class Mobile {
   }
 
   public async mobileRestore ({ indexedDB, storage }: Partial<MobileData>): Promise<void> {
-    if (storage) {
-      const storageData = JSON.parse(storage) as Record<string, string>;
+    const targets = this.restoreTargets;
 
-      for (const key in storageData) {
-        await swStorage.setItem(key, storageData[key]);
+    if (!targets) {
+      throw new Error('No pending restore');
+    }
+
+    this.restoreTargets = undefined;
+
+    try {
+      // Older hosts send both backups even when only one store was reset.
+      if (targets.storage && storage) {
+        const data = JSON.parse(storage) as Record<string, string>;
+        const keyring = 'keyring:subwallet';
+
+        if (!data || Array.isArray(data) || typeof data !== 'object' || Object.values(data).some((value) => typeof value !== 'string')) {
+          throw new Error('Invalid storage backup');
+        }
+
+        // Only commit the marker after all accounts are persisted. A failed
+        // write must leave the next page able to request the same backup.
+        for (const [key, value] of Object.entries(data)) {
+          if (key !== keyring) {
+            await swStorage.setItem(key, value);
+          }
+        }
+
+        if (data[keyring]) {
+          await swStorage.setItem(keyring, data[keyring]);
+        }
       }
-    }
 
-    if (indexedDB) {
-      // Backup the last restore data to memory
-      this.lastRestoreData.indexedDB = JSON.parse(indexedDB) as DexieExportJsonStructure;
-      // Backup the last restore data to memory
-      await this.state.dbService.importDB(indexedDB);
-    }
+      if (targets.indexedDB && indexedDB) {
+        const snapshot = JSON.parse(indexedDB) as DexieExportJsonStructure;
 
-    this.restoreHandler.resolve();
+        if (!(await this.state.dbService.importDB(indexedDB))) {
+          throw new Error('Database import failed');
+        }
+
+        this.lastRestoreData.indexedDB = snapshot;
+      }
+
+      this.restoreHandler.resolve();
+    } catch (error) {
+      // Settle both the bootstrap barrier and the host RPC. Never echo a JSON
+      // parse error containing wallet data across the bridge.
+      const failure = new Error(error instanceof Error && error.name === 'QuotaExceededError'
+        ? 'Storage quota exceeded'
+        : 'Restore failed');
+
+      this.restoreHandler.reject(failure);
+      throw failure;
+    }
   }
 
-  public waitRestore (): Promise<void> {
+  public waitRestore (targets: { storage: boolean; indexedDB: boolean }): Promise<void> {
+    this.restoreTargets = targets;
+
     return this.restoreHandler.promise;
   }
 
