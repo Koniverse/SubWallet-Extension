@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.3.93
+Build date: Dec 22, 2026.
+
+Features & Updates:
+- Move cardano proxy to backend (#5126)
+
+
 ## 1.3.92
 Build date: Dec 7, 2026.
 
