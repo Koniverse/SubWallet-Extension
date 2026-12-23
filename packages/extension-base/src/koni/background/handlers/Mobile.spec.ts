@@ -79,7 +79,7 @@ describe('mobile startup', () => {
     await expect(mobile.mobileRestore({ storage })).rejects.toThrow('No pending restore');
   });
 
-  it.each(['parse', 'write', 'import'])('rejects both startup and the RPC on %s failure', async (failure) => {
+  it.each(['parse', 'write'])('rejects both startup and the RPC when the wallet backup fails to %s', async (failure) => {
     const mobile = new Mobile(state);
     const ready = mobile.waitRestore({ storage: true, indexedDB: true });
 
@@ -87,13 +87,35 @@ describe('mobile startup', () => {
       write.mockRejectedValueOnce(new Error('full'));
     }
 
-    importDB.mockResolvedValue(false);
     const rpc = mobile.mobileRestore({ storage: failure === 'parse' ? '{' : storage, indexedDB: '{}' });
 
     await Promise.all([expect(ready).rejects.toThrow('Restore failed'), expect(rpc).rejects.toThrow('Restore failed')]);
+    expect(write).not.toHaveBeenCalledWith('keyring:subwallet', 'marker');
+    expect(importDB).not.toHaveBeenCalled();
+  });
 
-    if (failure !== 'import') {
-      expect(write).not.toHaveBeenCalledWith('keyring:subwallet', 'marker');
-    }
+  it('reports a full device without quoting the error', async () => {
+    const mobile = new Mobile(state);
+    const ready = mobile.waitRestore({ storage: true, indexedDB: false });
+    const quota = Object.assign(new Error('wallet data in the message'), { name: 'QuotaExceededError' });
+
+    write.mockRejectedValueOnce(quota);
+    const rpc = mobile.mobileRestore({ storage });
+
+    await Promise.all([expect(ready).rejects.toThrow('Storage quota exceeded'), expect(rpc).rejects.toThrow('Storage quota exceeded')]);
+  });
+
+  it.each([
+    ['cannot be imported', '{}'],
+    ['is unreadable', '{']
+  ])('still opens the wallet when the database backup %s', async (_case, indexedDB) => {
+    importDB.mockResolvedValue(false);
+    const mobile = new Mobile(state);
+    const ready = mobile.waitRestore({ storage: true, indexedDB: true });
+
+    await mobile.mobileRestore({ storage, indexedDB });
+    await ready;
+    expect(write).toHaveBeenLastCalledWith('keyring:subwallet', 'marker');
+    expect(importDB).toHaveBeenCalledTimes(indexedDB === '{}' ? 1 : 0);
   });
 });

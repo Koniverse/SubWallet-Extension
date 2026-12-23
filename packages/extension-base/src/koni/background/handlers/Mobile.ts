@@ -234,13 +234,7 @@ export default class Mobile {
       }
 
       if (targets.indexedDB && indexedDB) {
-        const snapshot = JSON.parse(indexedDB) as DexieExportJsonStructure;
-
-        if (!(await this.state.dbService.importDB(indexedDB))) {
-          throw new Error('Database import failed');
-        }
-
-        this.lastRestoreData.indexedDB = snapshot;
+        await this.restoreDatabase(indexedDB);
       }
 
       this.restoreHandler.resolve();
@@ -253,6 +247,28 @@ export default class Mobile {
 
       this.restoreHandler.reject(failure);
       throw failure;
+    }
+  }
+
+  // Accounts live in storage; the database holds what the runner can fetch again. A database
+  // backup that cannot be read or imported must not keep the wallet closed, so the runner boots
+  // on the database it has, as it did before restores were scoped.
+  private async restoreDatabase (indexedDB: string): Promise<void> {
+    let snapshot: DexieExportJsonStructure;
+
+    try {
+      snapshot = JSON.parse(indexedDB) as DexieExportJsonStructure;
+    } catch {
+      // The parse error is not logged: it can quote wallet data.
+      console.warn('[Mobile] Database backup is unreadable, starting without it');
+
+      return;
+    }
+
+    if (await this.state.dbService.importDB(indexedDB)) {
+      this.lastRestoreData.indexedDB = snapshot;
+    } else {
+      console.warn('[Mobile] Database backup could not be imported, starting without it');
     }
   }
 
